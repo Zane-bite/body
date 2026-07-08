@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+
+# 数据库文件
+*.db
+*.sqlite
+
+# 前端构建产物
+frontend/dist/
+frontend/node_modules/
+
+# 环境变量
+.env
+.env.local
+
+# IDE
+.vscode/
+.idea/
+
+# Claude 本地配置
+.claude/settings.local.json
+
+# 部署平台本地配置
+.vercel/
