@@ -3,6 +3,8 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 import io
 import json
+import traceback
+from urllib.parse import quote
 from typing import Optional
 from database import get_db
 from models import Person, Opinion, Relationship, ReportTemplate, GeneratedReport, ReportSection
@@ -284,6 +286,15 @@ def template_to_dict(template: ReportTemplate) -> dict:
     }
 
 
+def report_belongs_to_person(report: GeneratedReport, person: Person) -> bool:
+    # If a person record was deleted and a new person later reused the same integer ID,
+    # older reports can become incorrectly attached. Filter out reports older than
+    # the current person's creation time to avoid showing orphaned historical reports.
+    if person.created_at and report.created_at and report.created_at < person.created_at:
+        return False
+    return True
+
+
 def validate_template_sections(sections: list[dict]):
     section_keys = {item.get("key") for item in sections if isinstance(item, dict)}
     missing = REQUIRED_TEMPLATE_SECTIONS - section_keys
@@ -407,8 +418,9 @@ def delete_report_template(template_id: int, db: Session = Depends(get_db)):
 
 @router.get("/person/{person_id}/generated")
 def list_generated_reports(person_id: int, db: Session = Depends(get_db)):
-    ensure_person(db, person_id)
+    person = ensure_person(db, person_id)
     reports = db.query(GeneratedReport).filter(GeneratedReport.person_id == person_id).order_by(GeneratedReport.id.desc()).all()
+    reports = [item for item in reports if report_belongs_to_person(item, person)]
     return [report_to_dict(item) for item in reports]
 
 
@@ -513,6 +525,14 @@ def ensure_exportable(report: GeneratedReport):
         raise HTTPException(status_code=400, detail="报告尚未完成全部章节审核，无法导出")
 
 
+def build_download_headers(report_id: int, report_title: str, extension: str) -> dict[str, str]:
+    ascii_filename = f"report_{report_id}.{extension}"
+    utf8_filename = quote(f"{report_title}.{extension}")
+    return {
+        "Content-Disposition": f"attachment; filename=\"{ascii_filename}\"; filename*=UTF-8''{utf8_filename}"
+    }
+
+
 def create_docx_stream(report: GeneratedReport) -> io.BytesIO:
     doc = Document()
     title = doc.add_heading(report.title, level=0)
@@ -576,12 +596,27 @@ def create_pdf_stream(report: GeneratedReport) -> io.BytesIO:
 def download_generated_report_docx(report_id: int, db: Session = Depends(get_db)):
     report = ensure_report(db, report_id)
     ensure_exportable(report)
-    buf = create_docx_stream(report)
+    try:
+        #region debug-point export-docx-failure
+        buf = create_docx_stream(report)
+        #endregion
+    except Exception as exc:
+        #region debug-point export-docx-failure
+        print(json.dumps({
+            "event": "export_docx_failure",
+            "report_id": report.id,
+            "title": report.title,
+            "error_type": type(exc).__name__,
+            "error_message": str(exc),
+            "traceback": traceback.format_exc(),
+        }, ensure_ascii=False))
+        #endregion
+        raise
     filename = f"report_{report.title}.docx"
     return StreamingResponse(
         buf,
         media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-        headers={"Content-Disposition": f"attachment; filename*=UTF-8''{filename}"}
+        headers=build_download_headers(report.id, report.title, "docx")
     )
 
 
@@ -589,19 +624,35 @@ def download_generated_report_docx(report_id: int, db: Session = Depends(get_db)
 def download_generated_report_pdf(report_id: int, db: Session = Depends(get_db)):
     report = ensure_report(db, report_id)
     ensure_exportable(report)
-    buf = create_pdf_stream(report)
+    try:
+        #region debug-point export-pdf-failure
+        buf = create_pdf_stream(report)
+        #endregion
+    except Exception as exc:
+        #region debug-point export-pdf-failure
+        print(json.dumps({
+            "event": "export_pdf_failure",
+            "report_id": report.id,
+            "title": report.title,
+            "error_type": type(exc).__name__,
+            "error_message": str(exc),
+            "traceback": traceback.format_exc(),
+        }, ensure_ascii=False))
+        #endregion
+        raise
     filename = f"report_{report.title}.pdf"
     return StreamingResponse(
         buf,
         media_type="application/pdf",
-        headers={"Content-Disposition": f"attachment; filename*=UTF-8''{filename}"}
+        headers=build_download_headers(report.id, report.title, "pdf")
     )
 
 
 @router.get("/{person_id}/docx")
 def generate_report_docx(person_id: int, db: Session = Depends(get_db)):
-    ensure_person(db, person_id)
-    latest_report = db.query(GeneratedReport).filter(GeneratedReport.person_id == person_id).order_by(GeneratedReport.id.desc()).first()
+    person = ensure_person(db, person_id)
+    reports = db.query(GeneratedReport).filter(GeneratedReport.person_id == person_id).order_by(GeneratedReport.id.desc()).all()
+    latest_report = next((item for item in reports if report_belongs_to_person(item, person)), None)
     if not latest_report:
         raise HTTPException(status_code=400, detail="尚未生成报告，请先在模块四中生成并审核")
     ensure_exportable(latest_report)
@@ -649,6 +700,7 @@ def get_network_data(person_id: int, relation_types: Optional[str] = None, db: S
             "label": meta["label"],
             "color": meta["color"],
             "confidence": confidence,
+            "review_status": rel.review_status or "confirmed",
             "length": max(80, 240 - int(confidence * 140)),
         })
     return {"nodes": nodes, "edges": edges, "relation_meta": RELATION_TYPE_META, "node_meta": NODE_TYPE_META}

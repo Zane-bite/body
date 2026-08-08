@@ -98,7 +98,7 @@ onMounted(loadPersons)
 .hero-title {
   font-size: 18px;
   font-weight: 600;
-  color: #1a2744;
+  color: #0C2340;
 }
 .hero-sub {
   margin-top: 8px;

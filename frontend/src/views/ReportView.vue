@@ -220,7 +220,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Network } from 'vis-network'
@@ -245,7 +245,7 @@ import {
 
 const route = useRoute()
 const router = useRouter()
-const personId = Number(route.params.id)
+const personId = computed(() => Number(route.params.id))
 const loading = ref(false)
 const generatingPortrait = ref(false)
 const exportingDocx = ref(false)
@@ -283,7 +283,7 @@ const templateForm = reactive({
 })
 
 const relationTypeOptions = [
-  { label: '同事', value: 'colleague', color: '#409EFF' },
+  { label: '同事', value: 'colleague', color: '#1D4E89' },
   { label: '盟友', value: 'ally', color: '#67C23A' },
   { label: '对手', value: 'opponent', color: '#F56C6C' },
   { label: '捐助者', value: 'donor', color: '#909399' },
@@ -305,15 +305,31 @@ const approvedOpinions = computed(() => opinions.value.filter(item => item.revie
 const allSectionsReviewed = computed(() => !!currentReport.value?.sections?.length && currentReport.value.sections.every((item: any) => item.reviewed))
 const unreviewedCount = computed(() => currentReport.value?.sections?.filter((item: any) => !item.reviewed).length || 0)
 
+function resetViewState() {
+  person.value = null
+  opinions.value = []
+  reports.value = []
+  currentReport.value = null
+  activeSectionIds.value = []
+  Object.assign(portraitForm, {
+    political_positioning: '',
+    core_issue_tags: [],
+    governing_style: '',
+    background_tags: [],
+    tags_summary: '',
+  })
+}
+
 async function load() {
   loading.value = true
   try {
+    const currentPersonId = personId.value
     const [personRes, opinionsRes, portraitRes, templatesRes, reportsRes] = await Promise.all([
-      getPerson(personId),
-      getOpinions(personId),
-      getPortrait(personId),
+      getPerson(currentPersonId),
+      getOpinions(currentPersonId),
+      getPortrait(currentPersonId),
       listReportTemplates(),
-      listGeneratedReports(personId),
+      listGeneratedReports(currentPersonId),
     ])
     person.value = personRes.data
     opinions.value = opinionsRes.data
@@ -330,6 +346,9 @@ async function load() {
     if (reports.value.length) {
       currentReport.value = reports.value[0]
       activeSectionIds.value = currentReport.value.sections.map((item: any) => item.id)
+    } else {
+      currentReport.value = null
+      activeSectionIds.value = []
     }
     await nextTick()
     await initNetwork()
@@ -343,7 +362,7 @@ async function load() {
 async function doGeneratePortrait() {
   generatingPortrait.value = true
   try {
-    const res = await generatePortrait(personId)
+    const res = await generatePortrait(personId.value)
     Object.assign(portraitForm, {
       political_positioning: res.data.political_positioning || '',
       core_issue_tags: res.data.core_issue_tags || [],
@@ -360,24 +379,25 @@ async function doGeneratePortrait() {
 }
 
 async function savePortrait() {
-  await updatePortrait(personId, portraitForm)
+  await updatePortrait(personId.value, portraitForm)
   ElMessage.success('画像标签已保存')
 }
 
 async function initNetwork() {
   try {
     const params = selectedRelationTypes.value.length ? { relation_types: selectedRelationTypes.value.join(',') } : undefined
-    const res = await getNetworkData(personId, params)
+    const currentPersonId = personId.value
+    const res = await getNetworkData(currentPersonId, params)
     const container = document.getElementById('network-container')
     if (!container) return
     const network = new Network(container, {
       nodes: res.data.nodes.map((node: any) => ({
         id: node.id,
         label: node.label,
-        color: { background: node.color, border: node.node_type === 'person' ? '#1a2744' : node.color },
-        shape: node.id === `person_${personId}` ? 'star' : 'dot',
+        color: { background: node.color, border: node.node_type === 'person' ? '#0C2340' : node.color },
+        shape: node.id === `person_${currentPersonId}` ? 'star' : 'dot',
         size: node.size,
-        font: { color: node.id === `person_${personId}` ? '#fff' : '#333', size: node.id === `person_${personId}` ? 16 : 13 },
+        font: { color: node.id === `person_${currentPersonId}` ? '#fff' : '#333', size: node.id === `person_${currentPersonId}` ? 16 : 13 },
       })),
       edges: res.data.edges.map((edge: any) => ({
         from: edge.from,
@@ -411,7 +431,7 @@ async function initNetwork() {
 
 async function createReport() {
   try {
-    const res = await generateManagedReport(personId, { template_id: selectedTemplateId.value })
+    const res = await generateManagedReport(personId.value, { template_id: selectedTemplateId.value })
     currentReport.value = res.data
     activeSectionIds.value = res.data.sections.map((item: any) => item.id)
     await refreshReports()
@@ -422,7 +442,7 @@ async function createReport() {
 }
 
 async function refreshReports() {
-  const res = await listGeneratedReports(personId)
+  const res = await listGeneratedReports(personId.value)
   reports.value = res.data
 }
 
@@ -524,6 +544,15 @@ async function removeTemplate(row: any) {
 }
 
 onMounted(load)
+
+watch(
+  () => route.params.id,
+  async (newId, oldId) => {
+    if (!newId || newId === oldId) return
+    resetViewState()
+    await load()
+  }
+)
 </script>
 
 <style scoped>

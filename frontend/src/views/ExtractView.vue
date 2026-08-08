@@ -27,8 +27,8 @@
           <el-form label-position="top">
             <el-form-item>
               <el-radio-group v-model="inputMode" size="small">
-                <el-radio-button label="paste">粘贴文本</el-radio-button>
-                <el-radio-button label="url">输入 URL</el-radio-button>
+                <el-radio-button value="paste">粘贴文本</el-radio-button>
+                <el-radio-button value="url">输入 URL</el-radio-button>
               </el-radio-group>
             </el-form-item>
 
@@ -594,7 +594,7 @@ async function doExtract() {
     const res = await extractPerson(rawText.value, sourceUrl.value)
     applyExtracted(res.data, sourceUrl.value)
   } catch (e: any) {
-    ElMessage.error(e.response?.data?.detail || '提取失败，请检查 API Key 配置')
+    ElMessage.error(e.response?.data?.detail || '提取失败，请检查后端服务或 AI 配置')
   } finally {
     extracting.value = false
   }
@@ -654,11 +654,17 @@ function validate(): boolean {
   return errors.length === 0
 }
 
-function buildData(): Record<string, string> {
-  const data: Record<string, string> = {}
+function buildData(): Record<string, any> {
+  const data: Record<string, any> = {}
   for (const f of allFields.value) {
     const s = fieldStates[f.key]
-    data[f.key] = s?.noData ? '' : (s?.value ?? '')
+    const rawValue = s?.noData ? '' : (s?.value ?? '')
+    if (['age', 'first_elected_year', 'reelection_count'].includes(f.key)) {
+      const text = String(rawValue).trim()
+      data[f.key] = text ? Number(text) : null
+    } else {
+      data[f.key] = rawValue
+    }
   }
   data.source_url = globalSourceUrl.value
   data.notes = reviewNotes.value
@@ -839,7 +845,7 @@ function downloadCsvTemplate() {
 .review-header {
   display: flex;
   align-items: center;
-  background: #1a2744;
+  background: #0C2340;
   color: #fff;
   padding: 10px 16px;
   border-radius: 8px 8px 0 0;
@@ -937,7 +943,7 @@ function downloadCsvTemplate() {
 /* ── Batch / format ──────────────────────────────────────────── */
 .fmt-title { font-size:13px; font-weight:500; }
 .fmt-body  { font-size:12px; color:#555; line-height:1.8; padding:4px 0; }
-.field-list { color:#409eff; font-size:11px; word-break:break-all; margin:4px 0; }
+.field-list { color:#1D4E89; font-size:11px; word-break:break-all; margin:4px 0; }
 .code-block {
   background:#f5f7fa; border:1px solid #e4e7ed; border-radius:4px;
   padding:8px 10px; font-size:11px; margin:6px 0 0; white-space:pre; overflow-x:auto;

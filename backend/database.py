@@ -1,9 +1,13 @@
 import json
 import os
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.orm import sessionmaker, DeclarativeBase
 
 DATABASE_URL = os.environ.get("DATABASE_URL", "sqlite:///./persons.db")
+if DATABASE_URL.startswith("postgres://"):
+    DATABASE_URL = "postgresql+psycopg://" + DATABASE_URL[len("postgres://"):]
+elif DATABASE_URL.startswith("postgresql://"):
+    DATABASE_URL = "postgresql+psycopg://" + DATABASE_URL[len("postgresql://"):]
 
 connect_args = {"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {}
 
@@ -23,7 +27,7 @@ def get_db():
 def init_db():
     from models import (
         Person, Opinion, Relationship, OpinionMaterial, OpinionTopicCategory, OpinionTopic, OpinionAuditLog,
-        ReportTemplate, GeneratedReport, ReportSection
+        ReportTemplate, GeneratedReport, ReportSection, AISetting, User
     )
     Base.metadata.create_all(bind=engine)
     _migrate_persons_columns()
@@ -60,13 +64,7 @@ def _migrate_persons_columns():
         ("governing_style", "VARCHAR(50)"),
         ("background_tags", "TEXT"),
     ]
-    with engine.connect() as conn:
-        rows = conn.execute(text("PRAGMA table_info(persons)")).fetchall()
-        existing = {row[1] for row in rows}
-        for col_name, col_type in new_cols:
-            if col_name not in existing:
-                conn.execute(text(f"ALTER TABLE persons ADD COLUMN {col_name} {col_type}"))
-        conn.commit()
+    _add_missing_columns("persons", new_cols)
 
 
 def _migrate_opinions_columns():
@@ -82,13 +80,7 @@ def _migrate_opinions_columns():
         ("source_checked_at", "DATETIME"),
         ("approved_at", "DATETIME"),
     ]
-    with engine.connect() as conn:
-        rows = conn.execute(text("PRAGMA table_info(opinions)")).fetchall()
-        existing = {row[1] for row in rows}
-        for col_name, col_type in new_cols:
-            if col_name not in existing:
-                conn.execute(text(f"ALTER TABLE opinions ADD COLUMN {col_name} {col_type}"))
-        conn.commit()
+    _add_missing_columns("opinions", new_cols)
 
 
 def _migrate_relationships_columns():
@@ -96,14 +88,29 @@ def _migrate_relationships_columns():
         ("target_person_id", "INTEGER"),
         ("target_type", "VARCHAR(50) DEFAULT 'person'"),
         ("confidence", "FLOAT DEFAULT 0.5"),
+        ("review_status", "VARCHAR(30) DEFAULT 'confirmed'"),
+        ("reviewer_notes", "TEXT"),
+        ("reviewed_at", "DATETIME"),
     ]
-    with engine.connect() as conn:
-        rows = conn.execute(text("PRAGMA table_info(relationships)")).fetchall()
-        existing = {row[1] for row in rows}
-        for col_name, col_type in new_cols:
-            if col_name not in existing:
-                conn.execute(text(f"ALTER TABLE relationships ADD COLUMN {col_name} {col_type}"))
-        conn.commit()
+    _add_missing_columns("relationships", new_cols)
+
+
+def _add_missing_columns(table_name: str, columns: list[tuple[str, str]]) -> None:
+    """Add legacy columns using SQL that works with SQLite and PostgreSQL."""
+    existing = {column["name"] for column in inspect(engine).get_columns(table_name)}
+    preparer = engine.dialect.identifier_preparer
+    quoted_table = preparer.quote(table_name)
+
+    with engine.begin() as conn:
+        for column_name, column_type in columns:
+            if column_name in existing:
+                continue
+            if engine.dialect.name == "postgresql":
+                column_type = column_type.replace("DATETIME", "TIMESTAMP")
+            quoted_column = preparer.quote(column_name)
+            conn.execute(text(
+                f"ALTER TABLE {quoted_table} ADD COLUMN {quoted_column} {column_type}"
+            ))
 
 
 def seed_opinion_topics():

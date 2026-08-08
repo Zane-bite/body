@@ -1,0 +1,122 @@
+/* 学术智库主题 — 藏青 / 米白 / 暖灰 / 赭红 */
+
+:root {
+  /* 主题色板 */
+  --tt-navy: #0C2340;        /* 主色 藏青 */
+  --tt-navy-light: #1D4E89;  /* 强调 靛蓝 */
+  --tt-navy-tint: #E4E9F0;   /* 藏青浅底 */
+  --tt-paper: #FAF9F5;       /* 页面背景 米白 */
+  --tt-warm-gray: #F1EEE6;   /* 侧栏 暖灰 */
+  --tt-border: #E2DED2;      /* 卡片边框 */
+  --tt-border-dark: #DDD8CC; /* 分隔线 */
+  --tt-ink: #1A1A16;         /* 正文墨色 */
+  --tt-ink-soft: #5F5B4E;    /* 次级文字 */
+  --tt-ink-muted: #8A8577;   /* 辅助文字 */
+  --tt-ochre: #7A3B1E;       /* 警示 赭红 */
+  --tt-ochre-tint: #F5EAE3;
+  --tt-amber-tint: #F0EBDC;  /* 标签 暖黄底 */
+  --tt-amber-text: #7A5C1E;
+
+  --tt-font-serif: Georgia, 'Songti SC', 'SimSun', '宋体', serif;
+  --tt-font-sans: 'PingFang SC', 'Microsoft YaHei', 'Source Han Sans SC', sans-serif;
+
+  /* Element Plus 变量覆盖 */
+  --el-color-primary: #1D4E89;
+  --el-color-primary-light-3: #4A73A6;
+  --el-color-primary-light-5: #7A99BE;
+  --el-color-primary-light-7: #ABC0D6;
+  --el-color-primary-light-8: #C4D3E2;
+  --el-color-primary-light-9: #E4E9F0;
+  --el-color-primary-dark-2: #0C2340;
+
+  --el-color-danger: #A32D2D;
+  --el-color-error: #A32D2D;
+  --el-color-warning: #BA7517;
+  --el-color-success: #3B6D11;
+  --el-color-info: #8A8577;
+
+  --el-bg-color-page: #FAF9F5;
+  --el-bg-color: #FFFFFF;
+  --el-text-color-primary: #1A1A16;
+  --el-text-color-regular: #3A382F;
+  --el-text-color-secondary: #8A8577;
+  --el-border-color: #E2DED2;
+  --el-border-color-light: #EEEAE0;
+  --el-border-color-lighter: #F1EEE6;
+  --el-fill-color-light: #F6F4EC;
+  --el-fill-color-lighter: #FAF9F5;
+  --el-fill-color-blank: #FFFFFF;
+
+  --el-border-radius-base: 4px;
+  --el-border-radius-small: 3px;
+
+  --el-box-shadow-light: 0 0 0 0.5px var(--tt-border);
+}
+
+body {
+  font-family: var(--tt-font-sans);
+  background: var(--tt-paper);
+  color: var(--tt-ink);
+}
+
+/* 卡片：纸质档案感 — 细边框、无阴影、小圆角 */
+.el-card {
+  border: 0.5px solid var(--tt-border);
+  border-radius: 6px;
+  box-shadow: none !important;
+}
+.el-card__header {
+  border-bottom: 0.5px solid var(--tt-border);
+  font-family: var(--tt-font-serif);
+  color: var(--tt-navy);
+}
+
+/* 标题类文字用衬线体 */
+h1, h2, h3,
+.el-dialog__title,
+.el-page-header__content {
+  font-family: var(--tt-font-serif);
+  color: var(--tt-navy);
+  font-weight: 500;
+}
+
+/* 表格 */
+.el-table {
+  --el-table-header-bg-color: #F6F4EC;
+  --el-table-header-text-color: #0C2340;
+  --el-table-border-color: #EEEAE0;
+  --el-table-row-hover-bg-color: #F6F4EC;
+}
+.el-table th.el-table__cell {
+  font-weight: 500;
+  letter-spacing: 0.5px;
+}
+
+/* 标签 */
+.el-tag {
+  border-radius: 3px;
+  border-width: 0;
+}
+.el-tag--primary,
+.el-tag:not([class*='el-tag--']) {
+  background: var(--tt-navy-tint);
+  color: var(--tt-navy-light);
+}
+.el-tag--warning { background: var(--tt-amber-tint); color: var(--tt-amber-text); }
+.el-tag--danger { background: var(--tt-ochre-tint); color: var(--tt-ochre); }
+
+/* 按钮 */
+.el-button { border-radius: 4px; }
+.el-button--primary {
+  --el-button-bg-color: #0C2340;
+  --el-button-border-color: #0C2340;
+  --el-button-hover-bg-color: #1D4E89;
+  --el-button-hover-border-color: #1D4E89;
+  --el-button-active-bg-color: #0C2340;
+}
+
+/* 对话框 / 抽屉 */
+.el-dialog { border-radius: 6px; }
+.el-dialog__header { border-bottom: 0.5px solid var(--tt-border); margin-right: 0; }
+
+/* 分页、输入框聚焦色随 primary 变量走，无需单独覆盖 */

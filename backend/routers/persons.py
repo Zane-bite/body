@@ -4,10 +4,10 @@ from sqlalchemy import or_, and_
 from typing import Optional
 import json
 import re
-from datetime import date
+from datetime import date, datetime
 from database import get_db
-from models import Person, Opinion, Relationship
-from pydantic import BaseModel
+from models import Person, Opinion, Relationship, GeneratedReport
+from pydantic import BaseModel, field_validator
 from typing import List
 
 router = APIRouter(prefix="/api/persons", tags=["persons"])
@@ -48,7 +48,25 @@ class PersonCreate(BaseModel):
     photo_url: Optional[str] = None
     notes: Optional[str] = None
     tags: Optional[str] = None
+    political_positioning: Optional[str] = None
+    core_issue_tags: Optional[str] = None
+    governing_style: Optional[str] = None
+    background_tags: Optional[str] = None
     status: Optional[str] = "draft"
+
+    @field_validator("age", "first_elected_year", "reelection_count", mode="before")
+    @classmethod
+    def normalize_int_fields(cls, value):
+        if value in {"", None}:
+            return None
+        if isinstance(value, str):
+            text = value.strip()
+            if not text:
+                return None
+            match = re.search(r"\d{1,4}", text)
+            if match:
+                return int(match.group())
+        return value
 
 class PersonUpdate(PersonCreate):
     pass
@@ -61,6 +79,24 @@ class RelationshipCreate(BaseModel):
     confidence: Optional[float] = 0.5
     description: Optional[str] = None
     source_url: Optional[str] = None
+    review_status: Optional[str] = "confirmed"
+    reviewer_notes: Optional[str] = None
+
+
+class RelationshipUpdate(BaseModel):
+    related_name: Optional[str] = None
+    target_person_id: Optional[int] = None
+    target_type: Optional[str] = None
+    relation_type: Optional[str] = None
+    confidence: Optional[float] = None
+    description: Optional[str] = None
+    source_url: Optional[str] = None
+    reviewer_notes: Optional[str] = None
+
+
+RELATION_TYPES = {"colleague", "ally", "opponent", "donor", "mentor_student", "family"}
+TARGET_TYPES = {"person", "organization", "region"}
+RELATION_REVIEW_STATUSES = {"ai_draft", "confirmed"}
 
 
 def normalize_status(value: Optional[str]) -> Optional[str]:
@@ -82,6 +118,37 @@ def normalize_person_payload(payload: dict) -> dict:
     normalized = dict(payload)
     normalized["incumbent_status"] = normalize_status(normalized.get("incumbent_status"))
     return normalized
+
+
+def validate_relationship_payload(payload: dict):
+    target_type = payload.get("target_type")
+    if target_type is not None and target_type not in TARGET_TYPES:
+        raise HTTPException(status_code=400, detail="节点类型仅支持人物、机构、地区")
+    relation_type = payload.get("relation_type")
+    if relation_type is not None and relation_type not in RELATION_TYPES:
+        raise HTTPException(status_code=400, detail="关系类型不在允许范围内")
+    review_status = payload.get("review_status")
+    if review_status is not None and review_status not in RELATION_REVIEW_STATUSES:
+        raise HTTPException(status_code=400, detail="审核状态不在允许范围内")
+    confidence = payload.get("confidence")
+    if confidence is not None and (confidence < 0 or confidence > 1):
+        raise HTTPException(status_code=400, detail="可信度需在 0 到 1 之间")
+
+
+def relationship_to_dict(rel: Relationship) -> dict:
+    return {
+        "id": rel.id,
+        "related_name": rel.related_name,
+        "target_person_id": rel.target_person_id,
+        "target_type": rel.target_type,
+        "relation_type": rel.relation_type,
+        "confidence": rel.confidence,
+        "description": rel.description,
+        "source_url": rel.source_url,
+        "review_status": rel.review_status or "confirmed",
+        "reviewer_notes": rel.reviewer_notes,
+        "reviewed_at": str(rel.reviewed_at) if rel.reviewed_at else None,
+    }
 
 @router.get("/")
 def list_persons(
@@ -105,6 +172,12 @@ def list_persons(
     spouse: Optional[str] = None,
     ally: Optional[str] = None,
     opponent: Optional[str] = None,
+    tags: Optional[str] = None,
+    research_tags: Optional[str] = None,
+    political_positioning: Optional[str] = None,
+    governing_style: Optional[str] = None,
+    core_issue_tag: Optional[str] = None,
+    background_tag: Optional[str] = None,
     age_min: Optional[int] = None,
     age_max: Optional[int] = None,
     completeness_min: Optional[int] = None,
@@ -174,6 +247,27 @@ def list_persons(
         query = query.filter(Person.allies.contains(ally))
     if opponent:
         query = query.filter(Person.opponents.contains(opponent))
+    if tags:
+        query = query.filter(Person.tags.contains(tags))
+    if political_positioning:
+        query = query.filter(Person.political_positioning.contains(political_positioning))
+    if governing_style:
+        query = query.filter(Person.governing_style.contains(governing_style))
+    if core_issue_tag:
+        query = query.filter(Person.core_issue_tags.contains(core_issue_tag))
+    if background_tag:
+        query = query.filter(Person.background_tags.contains(background_tag))
+    selected_research_tags = [item.strip() for item in (research_tags or "").split(",") if item.strip()]
+    for tag in selected_research_tags:
+        query = query.filter(or_(
+            Person.tags.contains(tag),
+            Person.political_positioning.contains(tag),
+            Person.core_issue_tags.contains(tag),
+            Person.governing_style.contains(tag),
+            Person.background_tags.contains(tag),
+            Person.organizations.contains(tag),
+            Person.committee_seats.contains(tag),
+        ))
 
     persons = query.all()
     persons = [
@@ -210,9 +304,7 @@ def get_person(person_id: int, db: Session = Depends(get_db)):
         for o in person.opinions
     ]
     result["relationships"] = [
-        {"id": r.id, "related_name": r.related_name, "target_person_id": r.target_person_id,
-         "target_type": r.target_type, "relation_type": r.relation_type, "confidence": r.confidence,
-         "description": r.description, "source_url": r.source_url}
+        relationship_to_dict(r)
         for r in person.relationships_from
     ]
     return result
@@ -241,6 +333,9 @@ def delete_person(person_id: int, db: Session = Depends(get_db)):
     person = db.query(Person).filter(Person.id == person_id).first()
     if not person:
         raise HTTPException(status_code=404, detail="人物不存在")
+    reports = db.query(GeneratedReport).filter(GeneratedReport.person_id == person_id).all()
+    for report in reports:
+        db.delete(report)
     db.delete(person)
     db.commit()
     return {"message": "已删除"}
@@ -259,27 +354,48 @@ def add_relationship(person_id: int, data: RelationshipCreate, db: Session = Dep
     person = db.query(Person).filter(Person.id == person_id).first()
     if not person:
         raise HTTPException(status_code=404, detail="人物不存在")
-    if data.target_type not in {"person", "organization", "region"}:
-        raise HTTPException(status_code=400, detail="节点类型仅支持人物、机构、地区")
-    if data.relation_type not in {"colleague", "ally", "opponent", "donor", "mentor_student", "family"}:
-        raise HTTPException(status_code=400, detail="关系类型不在允许范围内")
-    confidence = data.confidence if data.confidence is not None else 0.5
-    if confidence < 0 or confidence > 1:
-        raise HTTPException(status_code=400, detail="可信度需在 0 到 1 之间")
-    rel = Relationship(person_id=person_id, **data.model_dump())
+    payload = data.model_dump()
+    payload["review_status"] = payload.get("review_status") or "confirmed"
+    validate_relationship_payload(payload)
+    if payload["review_status"] == "confirmed":
+        payload["reviewed_at"] = datetime.utcnow()
+    rel = Relationship(person_id=person_id, **payload)
     db.add(rel)
     db.commit()
     db.refresh(rel)
-    return {
-        "id": rel.id,
-        "related_name": rel.related_name,
-        "target_person_id": rel.target_person_id,
-        "target_type": rel.target_type,
-        "relation_type": rel.relation_type,
-        "confidence": rel.confidence,
-        "description": rel.description,
-        "source_url": rel.source_url
-    }
+    return relationship_to_dict(rel)
+
+
+@router.put("/{person_id}/relationships/{rel_id}")
+def update_relationship(person_id: int, rel_id: int, data: RelationshipUpdate, db: Session = Depends(get_db)):
+    rel = db.query(Relationship).filter(
+        Relationship.id == rel_id, Relationship.person_id == person_id
+    ).first()
+    if not rel:
+        raise HTTPException(status_code=404, detail="关系不存在")
+    payload = data.model_dump(exclude_unset=True)
+    if "related_name" in payload and not (payload["related_name"] or "").strip():
+        raise HTTPException(status_code=400, detail="关联对象不能为空")
+    validate_relationship_payload(payload)
+    for key, value in payload.items():
+        setattr(rel, key, value)
+    db.commit()
+    db.refresh(rel)
+    return relationship_to_dict(rel)
+
+
+@router.post("/{person_id}/relationships/{rel_id}/confirm")
+def confirm_relationship(person_id: int, rel_id: int, db: Session = Depends(get_db)):
+    rel = db.query(Relationship).filter(
+        Relationship.id == rel_id, Relationship.person_id == person_id
+    ).first()
+    if not rel:
+        raise HTTPException(status_code=404, detail="关系不存在")
+    rel.review_status = "confirmed"
+    rel.reviewed_at = datetime.utcnow()
+    db.commit()
+    db.refresh(rel)
+    return relationship_to_dict(rel)
 
 @router.delete("/{person_id}/relationships/{rel_id}")
 def delete_relationship(person_id: int, rel_id: int, db: Session = Depends(get_db)):
@@ -460,6 +576,10 @@ def person_to_dict(p: Person) -> dict:
         "photo_url": p.photo_url,
         "notes": p.notes,
         "tags": p.tags,
+        "political_positioning": p.political_positioning,
+        "core_issue_tags": p.core_issue_tags,
+        "governing_style": p.governing_style,
+        "background_tags": p.background_tags,
         "status": p.status,
         "completeness_count": get_person_completeness_count(p),
         "completeness_total": len(COMPLETENESS_FIELDS),

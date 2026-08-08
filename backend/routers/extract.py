@@ -1,33 +1,20 @@
 from fastapi import APIRouter, HTTPException, UploadFile, File
 from pydantic import BaseModel
 from typing import Optional
-from openai import OpenAI
 import json
-import os
 import io
 import re
+from ai_runtime import AIConfigError, build_client
 
 router = APIRouter(prefix="/api/extract", tags=["extract"])
 
-def get_client():
-    api_key = os.environ.get("DEEPSEEK_API_KEY") or os.environ.get("ANTHROPIC_API_KEY")
-    if not api_key:
-        raise HTTPException(status_code=500, detail="未配置 DEEPSEEK_API_KEY 环境变量")
-
-    if os.environ.get("DEEPSEEK_API_KEY"):
-        return OpenAI(api_key=api_key, base_url="https://api.deepseek.com")
-    else:
-        # Fallback: Anthropic via openai-compatible layer not available,
-        # raise clear error
-        raise HTTPException(status_code=500, detail="请配置 DEEPSEEK_API_KEY 环境变量")
-
-def get_model():
-    return os.environ.get("AI_MODEL", "deepseek-chat")
-
 def chat(messages: list, max_tokens: int = 2048) -> str:
-    client = get_client()
+    try:
+        client, config = build_client()
+    except AIConfigError as e:
+        raise HTTPException(status_code=500, detail=str(e))
     resp = client.chat.completions.create(
-        model=get_model(),
+        model=config["model_name"],
         messages=messages,
         max_tokens=max_tokens,
         temperature=0.3,

@@ -152,3 +152,16 @@ uvicorn main:app --host 0.0.0.0 --port $PORT
 - 后端已配置 `DEEPSEEK_API_KEY`
 - 后端已切换到生产数据库
 - 前端可正常请求 `/api/health`
+
+## Render 一体化部署（推荐用于在线预览）
+
+仓库根目录的 `render.yaml` 会创建一个 Docker Web Service 和一个 PostgreSQL 数据库。
+前端与后端使用同一个域名，因此前端不需要额外设置 `VITE_API_BASE_URL`。
+
+1. 将当前代码推送到 GitHub。
+2. 在 Render 创建 Blueprint，并选择此仓库。
+3. 按提示填写 `DEEPSEEK_API_KEY`，然后开始部署。
+4. 首次打开站点后立即注册管理员账号；第一个账号创建后，线上注册会自动关闭。
+
+默认 Blueprint 使用 Render 免费实例，不会主动选择付费套餐。免费 Web Service 闲置后会休眠，
+免费 PostgreSQL 数据库会在 30 天后到期；正式长期使用前请升级数据库并配置备份。

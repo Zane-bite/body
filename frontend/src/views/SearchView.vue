@@ -687,7 +687,7 @@ onMounted(() => {
 }
 .selected-stat {
   margin-left: 12px;
-  color: #409eff;
+  color: #1D4E89;
 }
 .sort-summary {
   font-size: 12px;

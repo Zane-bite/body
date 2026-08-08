@@ -1,4 +1,5 @@
 import axios from 'axios'
+import { clearAuth, authState } from '@/auth'
 
 function getApiBaseUrl() {
   const configuredBaseUrl = import.meta.env.VITE_API_BASE_URL?.trim()
@@ -11,6 +12,33 @@ function getApiBaseUrl() {
 }
 
 const api = axios.create({ baseURL: getApiBaseUrl() })
+
+api.interceptors.request.use((config) => {
+  if (authState.token) {
+    config.headers = config.headers || {}
+    config.headers.Authorization = `Bearer ${authState.token}`
+  }
+  return config
+})
+
+api.interceptors.response.use(
+  response => response,
+  error => {
+    if (error?.response?.status === 401) {
+      clearAuth()
+    }
+    return Promise.reject(error)
+  }
+)
+
+export const registerUser = (data: { username: string; password: string }) =>
+  api.post('/auth/register', data)
+
+export const loginUser = (data: { username: string; password: string }) =>
+  api.post('/auth/login', data)
+
+export const getCurrentUser = () =>
+  api.get('/auth/me')
 
 export const extractPerson = (text: string, source_url?: string) =>
   api.post('/extract/', { text, source_url })
@@ -29,6 +57,18 @@ export const extractOpinions = (person_name: string, text: string, topics: any[]
 
 export const generateTags = (data: any) =>
   api.post('/extract/tags', data)
+
+export const getAiSettings = () =>
+  api.get('/ai-settings/')
+
+export const updateAiSettings = (data: any) =>
+  api.put('/ai-settings/', data)
+
+export const testAiSettings = (data: any) =>
+  api.post('/ai-settings/test', data)
+
+export const testCurrentAiSettings = () =>
+  api.post('/ai-settings/test-current')
 
 export const listPersons = (params: any) =>
   api.get('/persons/', { params })
@@ -102,11 +142,20 @@ export const approveOpinion = (id: number, data: any = {}) =>
 export const addRelationship = (person_id: number, data: any) =>
   api.post(`/persons/${person_id}/relationships`, data)
 
+export const updateRelationship = (person_id: number, rel_id: number, data: any) =>
+  api.put(`/persons/${person_id}/relationships/${rel_id}`, data)
+
+export const confirmRelationship = (person_id: number, rel_id: number) =>
+  api.post(`/persons/${person_id}/relationships/${rel_id}/confirm`)
+
 export const deleteRelationship = (person_id: number, rel_id: number) =>
   api.delete(`/persons/${person_id}/relationships/${rel_id}`)
 
 export const getNetworkData = (person_id: number, params?: any) =>
   api.get(`/reports/${person_id}/network`, { params })
+
+export const getEgoNetwork = (person_id: number, params?: any) =>
+  api.get(`/network/${person_id}`, { params })
 
 export const downloadReport = (person_id: number) =>
   api.get(`/reports/${person_id}/docx`, { responseType: 'blob' })

@@ -90,7 +90,7 @@
           <div v-if="materials.length" class="material-list">
             <div class="section-subtitle">已保存素材</div>
             <el-radio-group v-model="activeMaterialId">
-              <el-radio-button v-for="item in materials" :key="item.id" :label="item.id">
+              <el-radio-button v-for="item in materials" :key="item.id" :value="item.id">
                 {{ item.title }}
               </el-radio-button>
             </el-radio-group>
@@ -131,7 +131,7 @@
 
                 <el-form-item label="关键引用候选">
                   <el-radio-group v-model="draft.key_quote" class="quote-candidates">
-                    <el-radio v-for="quote in draft.quote_candidates" :key="quote" :label="quote">
+                    <el-radio v-for="quote in draft.quote_candidates" :key="quote" :value="quote">
                       {{ quote }}
                     </el-radio>
                   </el-radio-group>
@@ -587,7 +587,7 @@ onMounted(load)
 .opinion-readonly { margin-top: 10px; }
 .opinion-summary { font-size: 13px; color:#333; line-height:1.8; }
 .source-grid { margin-top: 10px; display:grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap:8px; font-size:12px; color:#606266; }
-.source-link { color:#409EFF; }
+.source-link { color:#1D4E89; }
 .review-notes { margin-top: 8px; font-size: 12px; color:#909399; }
 .audit-action { font-weight: 600; color: #303133; }
 .audit-detail { margin-top: 4px; color: #606266; }

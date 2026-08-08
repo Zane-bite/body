@@ -153,6 +153,9 @@ class Relationship(Base):
     confidence = Column(Float, default=0.5)
     description = Column(Text)
     source_url = Column(Text)
+    review_status = Column(String(30), default="confirmed")
+    reviewer_notes = Column(Text)
+    reviewed_at = Column(DateTime)
 
     person = relationship("Person", foreign_keys=[person_id], back_populates="relationships_from")
 
@@ -205,3 +208,25 @@ class ReportSection(Base):
     updated_at = Column(DateTime, onupdate=func.now())
 
     report = relationship("GeneratedReport", back_populates="sections")
+
+
+class AISetting(Base):
+    __tablename__ = "ai_settings"
+
+    id = Column(Integer, primary_key=True, index=True)
+    provider = Column(String(50), nullable=False, default="deepseek")
+    model_name = Column(String(200), nullable=False)
+    api_key = Column(Text, nullable=False)
+    base_url = Column(Text)
+    created_at = Column(DateTime, server_default=func.now())
+    updated_at = Column(DateTime, onupdate=func.now())
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id = Column(Integer, primary_key=True, index=True)
+    username = Column(String(100), nullable=False, unique=True, index=True)
+    password_hash = Column(Text, nullable=False)
+    created_at = Column(DateTime, server_default=func.now())
+    updated_at = Column(DateTime, onupdate=func.now())
