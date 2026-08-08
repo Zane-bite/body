@@ -3,6 +3,7 @@ services:
     name: person-knowledge-base
     runtime: docker
     plan: free
+    region: singapore
     dockerfilePath: ./Dockerfile
     healthCheckPath: /api/health
     envVars:
@@ -22,5 +23,6 @@ services:
 databases:
   - name: person-knowledge-db
     plan: free
+    region: singapore
     databaseName: person_knowledge
     user: person_knowledge
